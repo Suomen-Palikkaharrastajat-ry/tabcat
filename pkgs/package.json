@@ -18,6 +18,8 @@
     "vite-plugin-elm": "^3.0.0"
   },
   "dependencies": {
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
+    "@myriaddreamin/typst.ts": "0.7.0",
     "jsdom": "^29.1.1",
     "maplibre-gl": "^5.1.0",
     "pmtiles": "^4.2.0",

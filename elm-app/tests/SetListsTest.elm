@@ -77,6 +77,7 @@ suite =
                     { title = "List"
                     , description = ""
                     , markdown = ""
+                    , pdfTemplate = ""
                     , status = Draft
                     , items = [ { title = "Unsafe URL", codes = [], codesText = "", kind = Set, services = [], description = "", url = "javascript:alert(1)", catalog = Nothing, photos = [] } ]
                     }

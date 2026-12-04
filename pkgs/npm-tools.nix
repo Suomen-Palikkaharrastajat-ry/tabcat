@@ -4,5 +4,5 @@ import ../vendor/master-builder/pkgs/mk-npm-tools.nix {
   inherit pkgs;
   name = "tabcat";
   src = ./.;
-  hash = "sha256-OUp1NmxTQsIX73mZMCVPRQGLkYzvWF0hQwDNV5AOnlo=";
+  hash = "sha256-9ulFaZD0Wfq9/5SMc/UbcXRrPwighBK2q5LyA6Qq8Tk=";
 }
