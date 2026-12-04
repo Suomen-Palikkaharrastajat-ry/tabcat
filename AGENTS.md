@@ -104,6 +104,9 @@ publish their ports; keep those bind addresses when changing their commands.
 - Printing a published list outputs only its centered QR code on A4, linking to
   `https://esite.palikkaharrastajat.fi/#/[id]`. The slideshow hides its controls
   and slides when printed, so the same rule holds for `/lists/[id]/`.
+- Signed-out visits to `/#/[id]` redirect to `/lists/[id]/` before the app
+  starts, so anonymous readers always use the static list data. Signed-in visits
+  keep the editor and the live list at `/#/[id]`.
 - `/lists/[id]/` opens on the cover slide. Swipe, the arrow keys, or the
   controls move between slides; autoplay is off until started, and every manual
   move pauses it. Signed-out visitors see no PocketBase requests.
