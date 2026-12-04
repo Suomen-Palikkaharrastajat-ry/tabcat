@@ -4,8 +4,11 @@
 
 Table catalogs is an Elm 0.19 SPA backed by PocketBase. Signed-in users manage
 their own catalogs; published catalogs are public at `/#/[id]`. The Haskell
-`statics` executable is intentionally a no-op, but its build target is retained
-for compatibility with the sibling projects.
+`statics` executable writes, for each published catalog, an SPA shell at
+`/lists/[id]/index.html` and the public record at `/lists/[id]/list.json`. This
+follows the event-calendar sibling project: signed-out visitors read only the
+static JSON, and only signed-in users talk to PocketBase. The shell is a
+slideshow, so signed-in visitors also get the live record.
 
 ## Project layout and commands
 
@@ -13,8 +16,12 @@ for compatibility with the sibling projects.
 - `fixtures/pb_migrations/`: PocketBase schema and access rules.
 - `fixtures/pb_hooks/`: server-only PocketBase custom routes and mocked tests.
 - `docs/set-lookup.md`: install and server-side configuration for metadata lookup.
-- `statics/`: no-op Haskell executable; keep `make statics-build` and
-  `make statics` working.
+- `statics/`: Haskell list generator. `src/Catalog.hs` checks publish status and
+  ids; `src/PocketBase.hs` is the client; `app/Main.hs` copies the built
+  `dist/index.html` and writes `dist/lists/[id]/list.json`; `tests/` holds
+  `statics-test`.
+  `src/SiteConfig.hs` is generated from `config.toml` (`make site-config`) and
+  committed.
 - `assets/robots.txt`: blocks all crawlers; preserve this behavior.
 - `vendor/master-builder/`: shared project tooling and authentication helpers.
 
@@ -75,6 +82,19 @@ publish their ports; keep those bind addresses when changing their commands.
   local `users` auth collection with password auth enabled. Production uses the
   shared `oidc` OAuth provider configured on the hosted PocketBase.
 
+- `POST /api/set-lists/publish-build?id=` (signed-in owner only, same rules as
+  the lookup hooks) dispatches the `deploy.yml` workflow, so an owner can rebuild
+  the static pages. It needs `GITHUB_DISPATCH_TOKEN` in the PocketBase server
+  environment: a fine-grained token with Actions write on this repository only.
+  It is rate limited to one dispatch per five minutes, shared by all users. Never
+  put the token in Elm, browser JavaScript, `dist/`, or examples.
+- `build.json` holds the record's `updated` time and the CI commit (`GITHUB_SHA`).
+  Owners compare it with the live record to see whether the published page is
+  current.
+- `list.json` holds the raw PocketBase record of each published list. The
+  generator rejects any other status, so drafts never reach `dist/`. Signed-out
+  visitors read only this file; the SPA decodes and validates it like live data.
+
 ## Manual checks before release
 
 - Signed-out home shows only login; protected edit routes require auth.
@@ -91,8 +111,25 @@ publish their ports; keep those bind addresses when changing their commands.
   container borders, actions, QR section, or footer; check mobile width.
 - Each set displays only its selected provider links.
 - Printing a published list outputs only its centered QR code on A4, linking to
-  `https://esite.palikkaharrastajat.fi/#/[id]`.
+  `https://esite.palikkaharrastajat.fi/#/[id]`. The slideshow hides its controls
+  and slides when printed, so the same rule holds for `/lists/[id]/`.
+- Signed-out visits to `/#/[id]` redirect to `/lists/[id]/` when that page's
+  `list.json` exists, before the app starts (`elm-app/boot.js`). Otherwise the
+  live app loads, so lists published since the last build still open. Signed-in visits
+  keep the editor and the live list at `/#/[id]`.
+- `/lists/[id]/` opens on the cover slide. Swipe, the arrow keys, or the
+  controls move between slides; autoplay is off until started, and every manual
+  move pauses it. Signed-out visitors make no PocketBase API requests; cover,
+  gallery and thumbnail images still load from PocketBase file URLs.
 - `dist/robots.txt` contains `Disallow: /`.
+- Owners of a published list see whether its static page is current, and can
+  rebuild it with the button beside the status line.
+- `make dist` writes `dist/lists/[id]/index.html`, `list.json` and `build.json` for each
+  published list only. The page is the built SPA with the `noindex, nofollow,
+  noarchive` robots meta. Signed-out, it fetches `list.json` and makes no
+  PocketBase API request; image file URLs are public. Drafts are absent. Its Markdown
+  is HTML-safe (no raw HTML). Run `make statics-test` after changes to the
+  generator.
 
 ## Agent Sandbox
 

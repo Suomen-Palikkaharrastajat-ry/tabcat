@@ -11,6 +11,9 @@ const pbBaseUrl = import.meta.env.VITE_POCKETBASE_URL || settings.pocketbase_url
 const initAuth = getInitAuth()
 const localPasswordAuth = import.meta.env.DEV && ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(new URL(pbBaseUrl).hostname)
 
+// Generated list pages live at /lists/[id]/ (or /lists/[id]/index.html); the SPA shell has no id.
+const staticListId = (location.pathname.match(/^\/lists\/([a-z0-9]+)(?:\/|\/index\.html)?$/) || [])[1] || ''
+
 const app = Elm.Main.init({
   node: document.getElementById('app'),
   flags: {
@@ -20,6 +23,7 @@ const app = Elm.Main.init({
     localPasswordAuth,
     siteConfig,
     requestedLang: pickLang(siteConfig),
+    staticListId,
   },
 })
 

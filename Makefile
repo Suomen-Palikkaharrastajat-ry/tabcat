@@ -9,7 +9,8 @@ vendor: ## Ensure the shared master-builder checkout exists
 shell: ## Enter devenv shell
 	devenv shell
 
-SITE_CONFIG_I18N := elm-app/src elm-app/main.js
+SITE_CONFIG_HASKELL := statics/src/SiteConfig.hs
+SITE_CONFIG_I18N := elm-app/src elm-app/main.js statics/src statics/app
 -include vendor/master-builder/mk/site-config.mk
 
 .PHONY: elm-dev
@@ -63,20 +64,20 @@ elm-format: ## Format Elm sources
 	cd elm-app && elm-format --yes src/ tests/
 
 .PHONY: statics-build
-statics-build: ## Build the explicit no-op Haskell statics executable
+statics-build: ## Build the Haskell static generator
 	cabal build statics
 	cp $$(cabal list-bin statics) statics/statics
 
 .PHONY: statics
-statics: statics-build ## Run the explicit no-op static generator
+statics: statics-build ## Generate per-list slideshow shells into dist/lists/
 	./statics/statics
 
 .PHONY: statics-test
-statics-test: ## This intentionally small static generator has no separate tests
-	@echo "No statics tests: generator is an explicit no-op."
+statics-test: ## Run Haskell static generator tests
+	cabal test statics-test
 
 .PHONY: dist build
-dist build: elm-build statics ## Build SPA assets and run the no-op statics target
+dist build: elm-build statics ## Build SPA assets and static list pages
 
 .PHONY: test
 test: elm-test pb-hook-test pb-migration-check photo-pipeline-test crop-gesture-test statics-test ## Run application tests
