@@ -693,3 +693,83 @@ test('caches a valid Brickset success with an empty sets array as not-found', ()
   assert.deepEqual(request(second, { provider: 'brickset', code: '75192-1' }), expected)
   assert.equal(calls, 1)
 })
+
+function publishRoute(options) {
+  return loadHooks(options)['/api/set-lists/publish-build']
+}
+
+function publishRequest(route, id, userId = 'owner-1') {
+  let response
+  route.handler({
+    auth: { id: userId },
+    request: { host: 'pb.example.test', url: { query: () => ({ get: (name) => (name === 'id' ? id : '') }) } },
+    json: (status, body) => {
+      response = { status, body }
+      return response
+    },
+  })
+  return JSON.parse(JSON.stringify(response))
+}
+
+const ownedApp = {
+  findRecordById: (collection, id) => {
+    if (collection !== 'table_catalogs' || id !== 'abc123def456ghi') throw new Error('not found')
+    return { getString: (field) => (field === 'owner' ? 'owner-1' : '') }
+  },
+}
+
+test('publish-build is owner-only and answers missing and foreign lists the same way', () => {
+  let sent = 0
+  const route = publishRoute({ env: { GITHUB_DISPATCH_TOKEN: 'not-a-real-value' }, app: ownedApp, send: () => { sent += 1; return { statusCode: 204 } } })
+  assert.equal(publishRequest(route, 'abc123def456ghi', 'someone-else').status, 404)
+  assert.equal(publishRequest(route, 'zzz999zzz999zzz').status, 404)
+  assert.equal(sent, 0)
+})
+
+test('publish-build rejects ids that are not record ids', () => {
+  const route = publishRoute({ env: { GITHUB_DISPATCH_TOKEN: 'not-a-real-value' }, app: ownedApp })
+  assert.equal(publishRequest(route, '../etc').status, 400)
+})
+
+test('publish-build reports missing configuration without dispatching', () => {
+  let sent = 0
+  const route = publishRoute({ env: {}, app: ownedApp, send: () => { sent += 1; return { statusCode: 204 } } })
+  assert.equal(publishRequest(route, 'abc123def456ghi').status, 503)
+  assert.equal(sent, 0)
+})
+
+test('publish-build dispatches the deploy workflow once per cooldown', () => {
+  let now = 1_000_000
+  const calls = []
+  const route = publishRoute({
+    env: { GITHUB_DISPATCH_TOKEN: 'not-a-real-value' },
+    app: ownedApp,
+    now: () => now,
+    send: (config) => {
+      calls.push(config)
+      return { statusCode: 204 }
+    },
+  })
+  assert.deepEqual(publishRequest(route, 'abc123def456ghi'), { status: 202, body: { status: 'queued' } })
+  assert.equal(calls[0].method, 'POST')
+  assert.match(calls[0].url, /\/actions\/workflows\/deploy\.yml\/dispatches$/)
+  assert.equal(JSON.parse(calls[0].body).ref, 'main')
+  assert.equal(publishRequest(route, 'abc123def456ghi').status, 429)
+  now += 5 * 60 * 1000
+  assert.equal(publishRequest(route, 'abc123def456ghi').status, 202)
+  assert.equal(calls.length, 2)
+})
+
+test('a failed dispatch reports an error and releases the cooldown', () => {
+  let now = 1_000_000
+  let ok = false
+  const route = publishRoute({
+    env: { GITHUB_DISPATCH_TOKEN: 'not-a-real-value' },
+    app: ownedApp,
+    now: () => now,
+    send: () => ({ statusCode: ok ? 204 : 500 }),
+  })
+  assert.equal(publishRequest(route, 'abc123def456ghi').status, 502)
+  ok = true
+  assert.equal(publishRequest(route, 'abc123def456ghi').status, 202)
+})

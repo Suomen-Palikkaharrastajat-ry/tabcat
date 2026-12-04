@@ -8,10 +8,11 @@ checked here.
 module Catalog (
     isSafeCatalogId,
     publishedId,
+    recordUpdated,
 ) where
 
 import Data.Aeson (Value)
-import Data.Aeson.Types (Parser, parseEither, withObject, (.:?), (.!=))
+import Data.Aeson.Types (Parser, parseEither, parseMaybe, withObject, (.:?), (.!=))
 import Data.Char (isAsciiLower, isDigit)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -19,6 +20,11 @@ import qualified Data.Text as T
 -- | PocketBase record ids are lowercase letters and digits only.
 isSafeCatalogId :: Text -> Bool
 isSafeCatalogId t = not (T.null t) && T.all (\c -> isAsciiLower c || isDigit c) t
+
+-- | The record's @updated@ time, as PocketBase stores it. The app compares this
+-- with the live record to show whether the static page is current.
+recordUpdated :: Value -> Text
+recordUpdated = maybe "" id . parseMaybe (withObject "record" (\o -> o .:? "updated" .!= ""))
 
 -- | The id of a @table_catalogs@ record, which must be published.
 publishedId :: Value -> Either String Text

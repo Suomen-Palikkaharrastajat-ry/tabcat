@@ -1,4 +1,4 @@
-module Api exposing (ListPage, LookupProvider(..), SetLookupResult, SetSuggestion, decodeList, decodeSetItem, decodeSetLookupResult, decodeSetSuggestion, deleteList, fetchList, fetchListStatic, fetchLists, listBody, lookupSet, lookupUrl, photoUrl, saveList, searchSetSuggestions, searchUrl, serviceHref)
+module Api exposing (BuildInfo, ListPage, LookupProvider(..), SetLookupResult, SetSuggestion, decodeList, decodeSetItem, decodeSetLookupResult, decodeSetSuggestion, deleteList, fetchBuildInfo, fetchList, fetchListStatic, fetchLists, listBody, lookupSet, lookupUrl, photoUrl, requestBuild, saveList, searchSetSuggestions, searchUrl, serviceHref)
 
 {-| PocketBase list API, JSON codecs, and service-specific set search links.
 -}
@@ -16,6 +16,14 @@ type alias ListPage =
     { page : Int
     , totalPages : Int
     , items : List ListRecord
+    }
+
+
+{-| What the static build recorded for a list: the record's `updated` time and the commit.
+-}
+type alias BuildInfo =
+    { updated : String
+    , commit : String
     }
 
 
@@ -323,6 +331,29 @@ fetchListStatic id toMsg =
     Http.get
         { url = "/lists/" ++ Url.percentEncode id ++ "/list.json"
         , expect = Http.expectJson toMsg decodeList
+        }
+
+
+fetchBuildInfo : String -> String -> (Result Http.Error BuildInfo -> msg) -> Cmd msg
+fetchBuildInfo baseUrl id toMsg =
+    Http.get
+        { url = "/lists/" ++ Url.percentEncode id ++ "/build.json"
+        , expect = Http.expectJson toMsg (Decode.map2 BuildInfo (Decode.field "updated" Decode.string) (Decode.field "commit" Decode.string))
+        }
+
+
+{-| Ask the server to rebuild the static pages. Only the list's owner can do this.
+-}
+requestBuild : String -> String -> String -> (Result Http.Error () -> msg) -> Cmd msg
+requestBuild baseUrl token id toMsg =
+    Http.request
+        { method = "POST"
+        , headers = [ Http.header "Authorization" token ]
+        , url = baseUrl ++ "/api/set-lists/publish-build?id=" ++ Url.percentEncode id
+        , body = Http.emptyBody
+        , expect = Http.expectWhatever toMsg
+        , timeout = Nothing
+        , tracker = Nothing
         }
 
 

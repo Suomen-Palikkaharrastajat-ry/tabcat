@@ -82,6 +82,15 @@ publish their ports; keep those bind addresses when changing their commands.
   local `users` auth collection with password auth enabled. Production uses the
   shared `oidc` OAuth provider configured on the hosted PocketBase.
 
+- `POST /api/set-lists/publish-build?id=` (signed-in owner only, same rules as
+  the lookup hooks) dispatches the `deploy.yml` workflow, so an owner can rebuild
+  the static pages. It needs `GITHUB_DISPATCH_TOKEN` in the PocketBase server
+  environment: a fine-grained token with Actions write on this repository only.
+  It is rate limited to one dispatch per five minutes, shared by all users. Never
+  put the token in Elm, browser JavaScript, `dist/`, or examples.
+- `build.json` holds the record's `updated` time and the CI commit (`GITHUB_SHA`).
+  Owners compare it with the live record to see whether the published page is
+  current.
 - `list.json` holds the raw PocketBase record of each published list. The
   generator rejects any other status, so drafts never reach `dist/`. Signed-out
   visitors read only this file; the SPA decodes and validates it like live data.
@@ -113,7 +122,9 @@ publish their ports; keep those bind addresses when changing their commands.
   move pauses it. Signed-out visitors make no PocketBase API requests; cover,
   gallery and thumbnail images still load from PocketBase file URLs.
 - `dist/robots.txt` contains `Disallow: /`.
-- `make dist` writes `dist/lists/[id]/index.html` and `list.json` for each
+- Owners of a published list see whether its static page is current, and can
+  rebuild it with the button beside the status line.
+- `make dist` writes `dist/lists/[id]/index.html`, `list.json` and `build.json` for each
   published list only. The page is the built SPA with the `noindex, nofollow,
   noarchive` robots meta. Signed-out, it fetches `list.json` and makes no
   PocketBase API request; image file URLs are public. Drafts are absent. Its Markdown

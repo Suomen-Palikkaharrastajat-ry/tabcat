@@ -17,6 +17,9 @@ pageOf records = either error id (eitherDecode (BLC.pack ("{\"page\":1,\"totalPa
     concatWith [x] = x
     concatWith (x : xs) = x ++ "," ++ concatWith xs
 
+updatedRecord :: Either String Value
+updatedRecord = eitherDecode (BLC.pack "{\"id\":\"abc123def456ghi\",\"status\":\"published\",\"updated\":\"2026-12-01 10:00:00.000Z\"}")
+
 checks :: [(String, Bool)]
 checks =
     [ ("page with only published records parses", either (const False) ((== 1) . length . snd) (PocketBase.parsePage (pageOf ["{\"id\":\"abc123def456ghi\",\"status\":\"published\"}"])))
@@ -27,6 +30,8 @@ checks =
     , ("catalog id check accepts record ids", C.isSafeCatalogId "abc123def456ghi")
     , ("catalog id check rejects paths", not (C.isSafeCatalogId "../x"))
     , ("catalog id check rejects empty ids", not (C.isSafeCatalogId ""))
+    , ("record time is read from updated", fmap C.recordUpdated (updatedRecord) == Right "2026-12-01 10:00:00.000Z")
+    , ("record time is empty when absent", C.recordUpdated (either error id (eitherDecode (BLC.pack "{\"id\":\"abc123def456ghi\"}"))) == "")
     ]
 
 main :: IO ()

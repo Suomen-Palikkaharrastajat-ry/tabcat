@@ -94,6 +94,7 @@ type alias Model =
     , lang : Lang.Lang
     , menuOpen : Bool
     , staticShell : Bool
+    , buildInfo : LoadState Api.BuildInfo
     , slideshow : Slideshow.State
     }
 
@@ -280,6 +281,9 @@ type Msg
     | PrintClicked
     | DismissNotice
     | StaticListLoaded String (Result Http.Error ListRecord)
+    | BuildInfoLoaded String (Result Http.Error Api.BuildInfo)
+    | RebuildClicked String
+    | RebuildRequested (Result Http.Error ())
     | SlideStep Int
     | SlideGoTo Int
     | SlidePlayToggled
@@ -475,6 +479,7 @@ init flags url key =
       , lang = settings.lang
       , menuOpen = False
       , staticShell = staticShell
+      , buildInfo = NotLoaded
       , slideshow = Slideshow.init
       }
     , Cmd.batch
@@ -793,6 +798,40 @@ update msg model =
                     -- The live record, or a list that has already loaded, takes precedence.
                     ( model, Cmd.none )
 
+        BuildInfoLoaded requestedId result ->
+            if Route.matchesListId requestedId model.route then
+                case result of
+                    Ok info ->
+                        ( { model | buildInfo = Loaded info }, Cmd.none )
+
+                    Err error ->
+                        ( { model | buildInfo = LoadFailed (httpError error) }, Cmd.none )
+
+            else
+                ( model, Cmd.none )
+
+        RebuildClicked listId ->
+            case getToken model.auth of
+                Just token ->
+                    ( { model | notice = Just "Julkaistua sivua päivitetään…" }, Api.requestBuild model.pbBaseUrl token listId RebuildRequested )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        RebuildRequested result ->
+            case result of
+                Ok _ ->
+                    ( { model | notice = Just "Päivitys on jonossa. Sivu päivittyy muutaman minuutin kuluttua." }, Cmd.none )
+
+                Err (Http.BadStatus 429) ->
+                    ( { model | notice = Just "Odota muutama minuutti ennen uutta päivitystä." }, Cmd.none )
+
+                Err (Http.BadStatus 503) ->
+                    ( { model | notice = Just "Päivitys ei ole käytössä." }, Cmd.none )
+
+                Err error ->
+                    ( { model | notice = Just (httpError error) }, Cmd.none )
+
         SlideStep delta ->
             ( { model | slideshow = Slideshow.step (slideCount model) delta model.slideshow }, scrollToTop )
 
@@ -845,17 +884,26 @@ update msg model =
                                 , openSetIndex = Nothing
                                 , draggingSetIndex = Nothing
                                 , dropGap = Nothing
-                              }
-                            , case getToken model.auth of
-                                Just token ->
-                                    if Dict.isEmpty record.savedPhotos then
-                                        Cmd.none
+                                , buildInfo =
+                                    if ownsRecord model record && record.status == Published then
+                                        Loading
 
                                     else
-                                        requestListPhotoFileToken { listId = record.id, pbBaseUrl = model.pbBaseUrl, token = token }
+                                        NotLoaded
+                              }
+                            , Cmd.batch
+                                [ buildInfoCmd model record
+                                , case getToken model.auth of
+                                    Just token ->
+                                        if Dict.isEmpty record.savedPhotos then
+                                            Cmd.none
 
-                                Nothing ->
-                                    Cmd.none
+                                        else
+                                            requestListPhotoFileToken { listId = record.id, pbBaseUrl = model.pbBaseUrl, token = token }
+
+                                    Nothing ->
+                                        Cmd.none
+                                ]
                             )
 
                     Err error ->
@@ -2230,6 +2278,60 @@ hasActiveSetSuggestions model =
            )
 
 
+ownsRecord : Model -> ListRecord -> Bool
+ownsRecord model record =
+    case model.auth of
+        Authenticated user ->
+            user.id == record.owner
+
+        NotAuthenticated ->
+            False
+
+
+
+-- | Owners of a published list learn whether the static page matches the latest save.
+
+
+buildInfoCmd : Model -> ListRecord -> Cmd Msg
+buildInfoCmd model record =
+    if ownsRecord model record && record.status == Published then
+        Api.fetchBuildInfo model.pbBaseUrl record.id (BuildInfoLoaded record.id)
+
+    else
+        Cmd.none
+
+
+viewBuildStatus : Model -> ListRecord -> Html Msg
+viewBuildStatus model record =
+    if not (ownsRecord model record) || record.status /= Published then
+        text ""
+
+    else
+        div [ class "mt-2 flex flex-wrap items-center gap-3 type-caption text-text-muted" ]
+            [ span []
+                [ text
+                    (case model.buildInfo of
+                        Loaded info ->
+                            if info.updated == record.updated then
+                                "Julkaistu sivu on ajan tasalla (versio " ++ String.left 7 info.commit ++ ")"
+
+                            else
+                                "Muutokset odottavat seuraavaa julkaisua"
+
+                        LoadFailed _ ->
+                            "Julkaistua sivua ei ole vielä rakennettu"
+
+                        _ ->
+                            "Tarkistetaan julkaistua sivua…"
+                    )
+                ]
+            , Button.new { label = "Päivitä julkaistu sivu", onClick = RebuildClicked record.id }
+                |> Button.withVariant Button.Secondary
+                |> Button.withSize Button.Small
+                |> Button.toHtml
+            ]
+
+
 viewListDetail : Model -> Bool -> ListRecord -> Html Msg
 viewListDetail model owned record =
     let
@@ -2305,7 +2407,7 @@ viewListDetail model owned record =
                     ]
                  ]
                     ++ (if authenticated then
-                            [ div [ class "no-print" ] [ statusBadge record.status ] ]
+                            [ div [ class "no-print" ] [ statusBadge record.status, viewBuildStatus model record ] ]
 
                         else
                             []

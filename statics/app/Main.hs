@@ -5,7 +5,7 @@ import qualified PocketBase
 
 import Control.Exception (SomeException, try)
 import Control.Monad (forM_, unless)
-import Data.Aeson (encode)
+import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.List (partition)
@@ -13,6 +13,7 @@ import qualified Data.Text as T
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive)
 import System.Exit (ExitCode (..), exitWith)
+import System.Environment (lookupEnv)
 import System.FilePath ((</>))
 
 -- | The Vite-built SPA entry page that every list shell is copied from.
@@ -49,9 +50,12 @@ run = do
     let (valid, invalid) = partition (Catalog.isSafeCatalogId . fst) records
     forM_ invalid $ \(cid, _) ->
         putStrLn ("Skipping catalog with an unexpected id: " ++ T.unpack cid)
+    -- The commit is set by CI (GITHUB_SHA); a local build reports "local".
+    commit <- maybe "local" id <$> lookupEnv "GITHUB_SHA"
     forM_ valid $ \(cid, record) -> do
         let dir = outputDir </> T.unpack cid
         createDirectoryIfMissing True dir
         BS.writeFile (dir </> "index.html") template
         BL.writeFile (dir </> "list.json") (encode record)
+        BL.writeFile (dir </> "build.json") (encode (object ["updated" .= Catalog.recordUpdated record, "commit" .= commit]))
     putStrLn ("Wrote " ++ show (length valid) ++ " lists to " ++ outputDir ++ "/")

@@ -462,10 +462,67 @@ function handleThumbnailSource(e) {
   }
 }
 
+// Owner-triggered rebuild of the static list pages. Dispatches the deploy
+// workflow (which has a workflow_dispatch trigger) with a token that only this
+// server holds. Owners can rebuild their own lists, including after unpublishing.
+const BUILD_WORKFLOW_URL = "https://api.github.com/repos/Suomen-Palikkaharrastajat-ry/tabcat/actions/workflows/deploy.yml/dispatches"
+const BUILD_COOLDOWN = 5 * 60 * 1000 // ms between dispatches, shared by all users
+
+function handlePublishBuild(e) {
+  const id = e.request.url.query().get("id")
+  if (!/^[a-z0-9]{1,64}$/.test(id)) return json(e, 400, { error: "invalid_id" })
+
+  let owner = ""
+  try {
+    owner = $app.findRecordById("table_catalogs", id).getString("owner")
+  } catch (_) {
+    owner = ""
+  }
+  // Non-owners get the same answer as for a missing list, so ids cannot be probed.
+  if (!owner || owner !== e.auth.id) return json(e, 404, { error: "not_found" })
+
+  const token = $os.getenv("GITHUB_DISPATCH_TOKEN")
+  if (!token) return json(e, 503, { error: "not_configured" })
+
+  const now = Date.now()
+  let allowed = false
+  store().setFunc(STORE_PREFIX + "build:last", (value) => {
+    if (typeof value === "number" && now - value < BUILD_COOLDOWN) return value
+    allowed = true
+    return now
+  })
+  if (!allowed) return json(e, 429, { error: "cooldown" })
+
+  let response = null
+  try {
+    response = $http.send({
+      method: "POST",
+      url: BUILD_WORKFLOW_URL,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      body: JSON.stringify({ ref: "main" }),
+      timeout: HTTP_TIMEOUT,
+    })
+  } catch (_) {
+    response = null
+  }
+  if (!response || response.statusCode !== 204) {
+    // Let the owner retry at once rather than wait out the cooldown.
+    store().set(STORE_PREFIX + "build:last", 0)
+    return json(e, 502, { error: "dispatch_failed" })
+  }
+  return json(e, 202, { status: "queued" })
+}
+
 module.exports = {
   handleLookup,
   handleSearch,
   handleThumbnailSource,
+  handlePublishBuild,
   // Exported for tests.
   parseCode,
   normalize,
