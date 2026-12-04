@@ -1,10 +1,11 @@
 module Main (main) where
 
 import qualified Catalog
+import qualified Media
 import qualified PocketBase
 
 import Control.Exception (SomeException, try)
-import Control.Monad (forM_, unless)
+import Control.Monad (forM, forM_, unless)
 import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
@@ -54,8 +55,17 @@ run = do
     commit <- maybe "local" id <$> lookupEnv "GITHUB_SHA"
     forM_ valid $ \(cid, record) -> do
         let dir = outputDir </> T.unpack cid
+            mediaDir = dir </> "media"
+            mediaBase = Media.listMediaBase cid
         createDirectoryIfMissing True dir
+        -- Copy every image the list shows, so signed-out pages load nothing from PocketBase or a provider.
+        files <- either fail pure (Media.mediaFiles (T.pack base) record)
+        copied <- forM files $ \file -> (,) file <$> PocketBase.fetchMedia file
+        let present = [(file, body) | (file, Just body) <- copied]
+            paths = [(Media.mfUrl file, mediaBase <> "/" <> Media.mfName file) | (file, _) <- present]
+        unless (null present) $ createDirectoryIfMissing True mediaDir
+        forM_ present $ \(file, body) -> BL.writeFile (mediaDir </> T.unpack (Media.mfName file)) body
         BS.writeFile (dir </> "index.html") template
-        BL.writeFile (dir </> "list.json") (encode record)
+        BL.writeFile (dir </> "list.json") (encode (Media.rewriteRecord mediaBase (`lookup` paths) record))
         BL.writeFile (dir </> "build.json") (encode (object ["updated" .= Catalog.recordUpdated record, "commit" .= commit]))
     putStrLn ("Wrote " ++ show (length valid) ++ " lists to " ++ outputDir ++ "/")

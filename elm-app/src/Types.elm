@@ -164,6 +164,7 @@ type alias ListRecord =
     , updated : String
     , savedPhotos : Dict String String
     , pdfTemplate : String
+    , mediaBase : String
     }
 
 

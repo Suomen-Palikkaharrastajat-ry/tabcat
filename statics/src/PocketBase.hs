@@ -5,19 +5,47 @@ The @POCKETBASE_URL@ environment variable overrides the configured URL, for
 example to point at a local devenv PocketBase.
 -}
 module PocketBase (
+    fetchMedia,
     fetchPublishedRecords,
     parsePage,
     pocketBaseUrl,
 ) where
 
 import Catalog (publishedId)
+import Control.Exception (SomeException, try)
 import qualified Data.ByteString.Char8 as BC
+import qualified Data.ByteString.Lazy as BL
 import Data.Aeson (Value, eitherDecode, withObject)
 import Data.Aeson.Types (Parser, parseEither, (.:))
+import qualified Data.Text as T
 import Data.Text (Text)
-import Network.HTTP.Simple (getResponseBody, getResponseStatusCode, httpLBS, parseRequest, setRequestQueryString)
+import Media (MediaFile (..))
+import Network.HTTP.Simple (Response, getResponseBody, getResponseStatusCode, httpLBS, parseRequest, setRequestQueryString)
 import System.Environment (lookupEnv)
 import qualified SiteConfig as SC
+
+-- | The largest image copied into a static list (provider thumbnails are small).
+maxMediaBytes :: Int
+maxMediaBytes = 5 * 1024 * 1024
+
+-- | Download one image anonymously, as a signed-out browser would. A failure fails
+-- the build for a required file (PocketBase), and only skips an optional one
+-- (a provider thumbnail).
+fetchMedia :: MediaFile -> IO (Maybe BL.ByteString)
+fetchMedia file = do
+    result <- try (parseRequest (T.unpack (mfUrl file)) >>= httpLBS) :: IO (Either SomeException (Response BL.ByteString))
+    case result of
+        Right response
+            | getResponseStatusCode response == 200 && BL.length (getResponseBody response) <= fromIntegral maxMediaBytes ->
+                pure (Just (getResponseBody response))
+        Right response -> failed ("HTTP " <> show (getResponseStatusCode response))
+        Left err -> failed (show err)
+  where
+    failed reason
+        | mfRequired file = fail ("could not copy " <> T.unpack (mfUrl file) <> ": " <> reason)
+        | otherwise = do
+            putStrLn ("Skipping thumbnail " <> T.unpack (mfUrl file) <> ": " <> reason)
+            pure Nothing
 
 pocketBaseUrl :: IO String
 pocketBaseUrl = do

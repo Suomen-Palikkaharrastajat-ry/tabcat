@@ -18,6 +18,50 @@ import Url
 suite : Test
 suite =
     describe "table catalogs"
+        [ staticMediaTests
+        , tableCatalogTests
+        ]
+
+
+staticMediaTests : Test
+staticMediaTests =
+    describe "generated list pages"
+        [ test "Given a same-origin copy of a thumbnail, when decoded, then the local path is kept" <|
+            \_ ->
+                Decode.decodeString Api.decodeSetItem (setItemWithImage "/lists/abc123/media/item-0-set.webp")
+                    |> Result.map (\item -> item.catalog |> Maybe.andThen .imageUrl |> Maybe.withDefault "")
+                    |> Expect.equal (Ok "/lists/abc123/media/item-0-set.webp")
+        , test "Given a path that climbs out of the media directory, when decoded, then the thumbnail is dropped" <|
+            \_ ->
+                Decode.decodeString Api.decodeSetItem (setItemWithImage "/lists/abc123/media/../../secret.webp")
+                    |> Result.map (\item -> item.catalog |> Maybe.andThen .imageUrl)
+                    |> Expect.equal (Ok Nothing)
+        , test "Given a relative path outside /lists/, when decoded, then the thumbnail is dropped" <|
+            \_ ->
+                Decode.decodeString Api.decodeSetItem (setItemWithImage "/api/files/x.webp")
+                    |> Result.map (\item -> item.catalog |> Maybe.andThen .imageUrl)
+                    |> Expect.equal (Ok Nothing)
+        , test "Given a record with a media base, when a gallery photo URL is built, then it is the local copy" <|
+            \_ ->
+                Decode.decodeString Api.decodeList "{\"id\":\"abc123\",\"title\":\"Catalog\",\"status\":\"published\",\"photo_01\":\"gallery one.webp\",\"mediaBase\":\"/lists/abc123/media\"}"
+                    |> Result.map (\record -> Api.photoUrl "https://pb.example" Nothing record "photo_01" |> Maybe.withDefault "Missing photo URL")
+                    |> Expect.equal (Ok "/lists/abc123/media/gallery%20one.webp")
+        , test "Given a live record without a media base, when a gallery photo URL is built, then it still uses PocketBase" <|
+            \_ ->
+                Decode.decodeString Api.decodeList "{\"id\":\"abc123\",\"title\":\"Catalog\",\"status\":\"published\",\"photo_01\":\"one.webp\"}"
+                    |> Result.map (\record -> Api.photoUrl "https://pb.example" Nothing record "photo_01" |> Maybe.withDefault "Missing photo URL")
+                    |> Expect.equal (Ok "https://pb.example/api/files/table_catalogs/abc123/one.webp")
+        ]
+
+
+setItemWithImage : String -> String
+setItemWithImage imageUrl =
+    "{\"codes\":[\"75192-1\"],\"type\":\"set\",\"services\":[],\"catalog\":{\"provider\":\"brickset\",\"code\":\"75192-1\",\"name\":\"Falcon\",\"year\":2017,\"pieces\":1,\"imageUrl\":\"" ++ imageUrl ++ "\"}}"
+
+
+tableCatalogTests : Test
+tableCatalogTests =
+    describe "table catalog records"
         [ test "Given a hash link to a list, when parsed, then it opens the public list route" <|
             \_ ->
                 "https://esite.palikkaharrastajat.fi/#/abc123"

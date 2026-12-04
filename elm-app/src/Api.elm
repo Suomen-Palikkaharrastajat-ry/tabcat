@@ -3,6 +3,7 @@ module Api exposing (BuildInfo, ListPage, LookupProvider(..), SetLookupResult, S
 {-| PocketBase list API, JSON codecs, and service-specific set search links.
 -}
 
+import Char
 import Dict exposing (Dict)
 import Http
 import Json.Decode as Decode exposing (Decoder)
@@ -80,6 +81,26 @@ decodeSetSuggestion =
 
 safeThumbnailUrl : String -> Maybe String
 safeThumbnailUrl url =
+    if isStaticMediaPath url then
+        Just url
+
+    else
+        safeProviderThumbnailUrl url
+
+
+{-| A copy of a provider or PocketBase image that a generated list page serves from its own
+directory. Only same-origin paths below `/lists/` qualify, so no other host is named.
+-}
+isStaticMediaPath : String -> Bool
+isStaticMediaPath url =
+    String.startsWith "/lists/" url
+        && String.contains "/media/" url
+        && not (String.contains ".." url)
+        && String.all (\c -> Char.isAlphaNum c || List.member c [ '/', '.', '_', '-' ]) url
+
+
+safeProviderThumbnailUrl : String -> Maybe String
+safeProviderThumbnailUrl url =
     MarkdownSafety.safeWebUrl url
         |> Maybe.andThen
             (\safeUrl ->
@@ -149,6 +170,7 @@ decodeList =
             , updated = updated
             , savedPhotos = Dict.empty
             , pdfTemplate = ""
+            , mediaBase = ""
             }
         )
         (Decode.field "id" Decode.string)
@@ -161,10 +183,11 @@ decodeList =
         (Decode.maybe (Decode.field "updated" Decode.string) |> Decode.map (Maybe.withDefault ""))
         |> Decode.andThen
             (\record ->
-                Decode.map2
-                    (\fields template -> { record | savedPhotos = savedPhotosFromFields fields, pdfTemplate = template })
+                Decode.map3
+                    (\fields template media -> { record | savedPhotos = savedPhotosFromFields fields, pdfTemplate = template, mediaBase = media })
                     (Decode.dict Decode.value)
                     (Decode.maybe (Decode.field "pdf_template" Decode.string) |> Decode.map (Maybe.withDefault ""))
+                    (Decode.maybe (Decode.field "mediaBase" Decode.string) |> Decode.map (Maybe.withDefault ""))
             )
 
 
@@ -192,15 +215,20 @@ photoUrl baseUrl maybeFileToken record slot =
     Types.savedPhotoFilename slot record
         |> Maybe.map
             (\filename ->
-                baseUrl
-                    ++ "/api/files/table_catalogs/"
-                    ++ Url.percentEncode record.id
-                    ++ "/"
-                    ++ Url.percentEncode filename
-                    ++ (maybeFileToken
-                            |> Maybe.map (\token -> "?token=" ++ Url.percentEncode token)
-                            |> Maybe.withDefault ""
-                       )
+                if record.mediaBase /= "" then
+                    -- A generated list page serves its own copies of the files.
+                    record.mediaBase ++ "/" ++ Url.percentEncode filename
+
+                else
+                    baseUrl
+                        ++ "/api/files/table_catalogs/"
+                        ++ Url.percentEncode record.id
+                        ++ "/"
+                        ++ Url.percentEncode filename
+                        ++ (maybeFileToken
+                                |> Maybe.map (\token -> "?token=" ++ Url.percentEncode token)
+                                |> Maybe.withDefault ""
+                           )
             )
 
 

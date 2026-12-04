@@ -34,8 +34,9 @@ The Haskell `statics` executable writes, per published list, the SPA shell
 (`make statics`, after `make elm-build`). Signed-out visitors read only the JSON
 file, as in the event-calendar project. It reads published lists from PocketBase at
 build time and is rebuilt on each push to `main` and four times a day, so
-unpublished lists disappear from `dist/` by the next build. Run the generator's
-tests with `make statics-test`.
+unpublished lists disappear from `dist/` by the next build. It also copies each
+list's images into `dist/lists/[id]/media/`, so signed-out pages load nothing from
+PocketBase or a provider. Run the generator's tests with `make statics-test`.
 
 `VITE_POCKETBASE_URL` overrides the default `https://data.palikkaharrastajat.fi`
 API URL. Local PocketBase is exposed on `http://127.0.0.1:8090` by devenv; apply

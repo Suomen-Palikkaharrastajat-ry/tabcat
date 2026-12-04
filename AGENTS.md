@@ -8,7 +8,10 @@ their own catalogs; published catalogs are public at `/#/[id]`. The Haskell
 `/lists/[id]/index.html` and the public record at `/lists/[id]/list.json`. This
 follows the event-calendar sibling project: signed-out visitors read only the
 static JSON, and only signed-in users talk to PocketBase. The shell is a
-slideshow, so signed-in visitors also get the live record.
+slideshow, so signed-in visitors also get the live record. The generator also
+copies every image a list shows (cover, gallery photos, and item thumbnails) into
+`dist/lists/[id]/media/` and rewrites the record to those paths, so signed-out
+pages make no image requests to PocketBase or a set provider.
 
 ## Project layout and commands
 
@@ -17,7 +20,8 @@ slideshow, so signed-in visitors also get the live record.
 - `fixtures/pb_hooks/`: server-only PocketBase custom routes and mocked tests.
 - `docs/set-lookup.md`: install and server-side configuration for metadata lookup.
 - `statics/`: Haskell list generator. `src/Catalog.hs` checks publish status and
-  ids; `src/PocketBase.hs` is the client; `app/Main.hs` copies the built
+  ids; `src/Media.hs` finds and rewrites the images a list references;
+  `src/PocketBase.hs` is the client; `app/Main.hs` copies the built
   `dist/index.html` and writes `dist/lists/[id]/list.json`; `tests/` holds
   `statics-test`.
   `src/SiteConfig.hs` is generated from `config.toml` (`make site-config`) and
@@ -62,6 +66,9 @@ publish their ports; keep those bind addresses when changing their commands.
   Brickset thumbnails are app-encoded WebP files no larger than 256px and are
   cached in PocketBase;
   public list routes must render saved snapshots without provider API requests.
+  Cover, gallery and thumbnail images on static pages are copies made at build
+  time (`src/Media.hs`). A failed PocketBase file fails the build; a failed
+  provider thumbnail is dropped with a log line.
   See `docs/set-lookup.md` for deployed-hook troubleshooting.
 - The optional main-list cover is a protected `table_catalogs.photo` WebP file.
   Uploads must be decoded and re-encoded in the browser, stripped of image
