@@ -148,6 +148,7 @@ decodeList =
             , owner = owner
             , updated = updated
             , savedPhotos = Dict.empty
+            , pdfTemplate = ""
             }
         )
         (Decode.field "id" Decode.string)
@@ -160,8 +161,10 @@ decodeList =
         (Decode.maybe (Decode.field "updated" Decode.string) |> Decode.map (Maybe.withDefault ""))
         |> Decode.andThen
             (\record ->
-                Decode.map (\fields -> { record | savedPhotos = savedPhotosFromFields fields })
+                Decode.map2
+                    (\fields template -> { record | savedPhotos = savedPhotosFromFields fields, pdfTemplate = template })
                     (Decode.dict Decode.value)
+                    (Decode.maybe (Decode.field "pdf_template" Decode.string) |> Decode.map (Maybe.withDefault ""))
             )
 
 
@@ -402,6 +405,7 @@ listBody owner form =
         [ ( "title", Encode.string (String.trim form.title) )
         , ( "description", Encode.string (String.trim form.description) )
         , ( "content", Encode.string form.markdown )
+        , ( "pdf_template", Encode.string form.pdfTemplate )
         , ( "items"
           , Encode.list encodeSetItem form.items
           )

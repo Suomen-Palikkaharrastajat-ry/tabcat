@@ -875,6 +875,7 @@ update msg model =
                                     , markdown = record.markdown
                                     , items = record.items
                                     , status = record.status
+                                    , pdfTemplate = record.pdfTemplate
                                     }
                             in
                             ( { model

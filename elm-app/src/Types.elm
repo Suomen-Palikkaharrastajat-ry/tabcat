@@ -163,6 +163,7 @@ type alias ListRecord =
     , owner : String
     , updated : String
     , savedPhotos : Dict String String
+    , pdfTemplate : String
     }
 
 
@@ -187,6 +188,7 @@ type alias ListForm =
     , markdown : String
     , items : List SetItem
     , status : ListStatus
+    , pdfTemplate : String
     }
 
 
@@ -197,6 +199,7 @@ emptyForm =
     , markdown = ""
     , items = []
     , status = Draft
+    , pdfTemplate = ""
     }
 
 

@@ -41,6 +41,7 @@ suite =
                             { title = "Collection"
                             , description = ""
                             , markdown = ""
+                            , pdfTemplate = ""
                             , items =
                                 [ { title = "Millennium Falcon", codes = [ "75192-1", "75192-2" ], codesText = "75192-1\n75192-2", kind = Set, services = [ Lego, Bricklink ], description = "**Great set**", url = "https://example.com/info", catalog = Nothing, photos = [] }
                                 , { title = "TIE Fighter alternate build", codes = [ "10305-1" ], codesText = "10305-1", kind = AltBuild, services = [], description = "", url = "", catalog = Nothing, photos = [] }
@@ -101,7 +102,7 @@ suite =
                         { title = "Falcon", codes = [ "75192-1" ], codesText = "75192-1", kind = Set, services = [ Rebrickable, Lego ], description = "", url = "", catalog = Nothing, photos = [] }
                 in
                 Api.listBody "owner-id"
-                    { title = "Rebrickable list", description = "", markdown = "", items = [ item ], status = Draft }
+                    { title = "Rebrickable list", description = "", markdown = "", pdfTemplate = "", items = [ item ], status = Draft }
                     |> Decode.decodeValue (Decode.field "items" (Decode.index 0 (Decode.field "services" (Decode.list Decode.string))))
                     |> Expect.equal (Ok [ "rebrickable", "lego" ])
         , test "Given the Rebrickable service string, when decoded, then it maps to the Rebrickable service" <|
@@ -119,14 +120,14 @@ suite =
                     |> Expect.equal [ "LEGO.com", "Brickset", "BrickLink", "Rebrickable" ]
         , test "Given draft data, when encoded, then PocketBase receives the private draft status" <|
             \_ ->
-                Api.listBody "owner-id" { title = "Draft", description = "", markdown = "", items = [], status = Draft }
+                Api.listBody "owner-id" { title = "Draft", description = "", markdown = "", pdfTemplate = "", items = [], status = Draft }
                     |> Decode.decodeValue (Decode.field "status" Decode.string)
                     |> Expect.equal (Ok "draft")
         , test "Given whole-list Markdown, when encoded and decoded, then PocketBase uses the content field" <|
             \_ ->
                 let
                     body =
-                        Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "## Notes", items = [], status = Draft }
+                        Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "## Notes", pdfTemplate = "", items = [], status = Draft }
                 in
                 Expect.all
                     [ \_ -> Decode.decodeValue (Decode.field "content" Decode.string) body |> Expect.equal (Ok "## Notes")
@@ -196,7 +197,7 @@ suite =
                         { base | title = "Falcon", codes = [ "75192-1" ], photos = [ "photo_04", "photo_01" ] }
 
                     value =
-                        Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", items = [ withPhotos, { base | title = "Plain" } ], status = Draft }
+                        Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", pdfTemplate = "", items = [ withPhotos, { base | title = "Plain" } ], status = Draft }
                 in
                 Expect.all
                     [ \_ ->
@@ -210,7 +211,7 @@ suite =
                     ()
         , test "Given a list form, when it is encoded, then the separately uploaded photo is not overwritten" <|
             \_ ->
-                Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", items = [], status = Draft }
+                Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", pdfTemplate = "", items = [], status = Draft }
                     |> Decode.decodeValue (Decode.field "photo" Decode.string)
                     |> Expect.err
         , test "Given safe web and relative Markdown URLs, when checked, then they are retained" <|
@@ -292,7 +293,7 @@ suite =
                         }
                 in
                 Api.listBody "owner-id"
-                    { title = "MOC list", description = "", markdown = "", items = [ moc ], status = Draft }
+                    { title = "MOC list", description = "", markdown = "", pdfTemplate = "", items = [ moc ], status = Draft }
                     |> Decode.decodeValue (Decode.field "items" (Decode.index 0 Api.decodeSetItem))
                     |> Expect.equal (Ok moc)
         , test "Given an item without a title, when decoded, then it can still be opened and edited" <|
@@ -376,7 +377,7 @@ suite =
                         }
 
                     value =
-                        Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", items = [ item ], status = Draft }
+                        Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", pdfTemplate = "", items = [ item ], status = Draft }
                 in
                 Expect.all
                     [ \_ ->
@@ -413,7 +414,7 @@ suite =
                             , photos = []
                         }
                 in
-                Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", items = [ item ], status = Draft }
+                Api.listBody "owner-id" { title = "Catalog", description = "", markdown = "", pdfTemplate = "", items = [ item ], status = Draft }
                     |> Decode.decodeValue (Decode.field "items" (Decode.index 0 (Decode.field "catalog" Decode.value)))
                     |> Expect.err
         , test "Given a malformed or mismatched catalog snapshot, when decoded, then the item is retained without the snapshot" <|
