@@ -3,9 +3,9 @@ name:          statics
 version:       0.1.0.0
 synopsis:      Static list-page generator for the table catalog SPA
 description:
-  Fetches published table catalogs from PocketBase and writes one SPA shell
-  per list to dist/lists/{id}/index.html, with the list snapshot embedded.
-  Signed-out visitors read the snapshot; signed-in visitors also get live data.
+  Fetches published table catalogs from PocketBase and writes, per list, the
+  SPA shell (dist/lists/{id}/index.html) and the public record
+  (dist/lists/{id}/list.json). Signed-out visitors read the JSON file.
 license:       BSD-2-Clause
 build-type:    Simple
 
@@ -21,7 +21,6 @@ library
     SiteConfig
     Catalog
     PocketBase
-    Shell
   build-depends:
     aeson,
     base          >=4.7 && <5,
@@ -34,6 +33,7 @@ executable statics
   main-is:          Main.hs
   hs-source-dirs:   app
   build-depends:
+    aeson,
     base >=4.7 && <5,
     bytestring,
     directory,

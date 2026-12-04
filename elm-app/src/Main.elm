@@ -55,7 +55,7 @@ type alias Flags =
     , localPasswordAuth : Bool
     , siteConfig : Decode.Value
     , requestedLang : String
-    , staticList : Decode.Value
+    , staticListId : String
     }
 
 
@@ -279,6 +279,7 @@ type Msg
     | DeleteCompleted (Result Http.Error ())
     | PrintClicked
     | DismissNotice
+    | StaticListLoaded String (Result Http.Error ListRecord)
     | SlideStep Int
     | SlideGoTo Int
     | SlidePlayToggled
@@ -384,12 +385,16 @@ init flags url key =
         auth =
             PocketBaseAuth.restoreAuthFromFlags flags.authToken flags.authModel
 
-        -- A generated list page carries its own snapshot and always shows that list.
-        staticRecord =
-            Decode.decodeValue Api.decodeList flags.staticList |> Result.toMaybe
+        -- A generated list page (dist/lists/[id]/) names its list in its path.
+        shellId =
+            if flags.staticListId == "" then
+                Nothing
+
+            else
+                Just flags.staticListId
 
         staticShell =
-            staticRecord /= Nothing
+            shellId /= Nothing
 
         requestedRoute =
             Route.parseUrl url
@@ -402,9 +407,9 @@ init flags url key =
                 requestedRoute
 
         route =
-            case ( route0, staticRecord ) of
-                ( Route.Home, Just record ) ->
-                    Route.PublicList record.id
+            case ( route0, shellId ) of
+                ( Route.Home, Just id ) ->
+                    Route.PublicList id
 
                 _ ->
                     route0
@@ -412,18 +417,21 @@ init flags url key =
         loaded =
             loadRoute flags.pbBaseUrl auth route
 
-        -- Anonymous visitors see the embedded snapshot without any API request.
-        -- Signed-in visitors see it at once, then the live record replaces it.
+        -- Anonymous visitors read the list's static JSON file and make no API request.
+        -- Signed-in visitors also load the live record, which replaces the static one.
         ( currentList, listCmd ) =
-            case ( route, staticRecord ) of
-                ( Route.PublicList id, Just record ) ->
-                    if id == record.id then
-                        ( Loaded record
-                        , if getToken auth == Nothing then
-                            Cmd.none
+            case ( route, shellId ) of
+                ( Route.PublicList id, Just shell ) ->
+                    if id == shell then
+                        ( Loading
+                        , Cmd.batch
+                            [ Api.fetchListStatic id (StaticListLoaded id)
+                            , if getToken auth == Nothing then
+                                Cmd.none
 
-                          else
-                            loaded.cmd
+                              else
+                                loaded.cmd
+                            ]
                         )
 
                     else
@@ -752,6 +760,18 @@ update msg model =
                 _ ->
                     ( model, Cmd.none )
 
+        StaticListLoaded requestedId result ->
+            case ( Route.matchesListId requestedId model.route, model.currentList, result ) of
+                ( True, Loading, Ok record ) ->
+                    ( { model | currentList = Loaded record }, Cmd.none )
+
+                ( True, Loading, Err error ) ->
+                    ( { model | currentList = LoadFailed (httpError error) }, Cmd.none )
+
+                _ ->
+                    -- The live record, or a list that has already loaded, takes precedence.
+                    ( model, Cmd.none )
+
         SlideStep delta ->
             ( { model | slideshow = Slideshow.step (slideCount model) delta model.slideshow }, scrollToTop )
 
@@ -820,7 +840,11 @@ update msg model =
                     Err error ->
                         case ( model.staticShell, model.currentList ) of
                             ( True, Loaded _ ) ->
-                                -- Keep the snapshot when a live refresh fails, for example after sign-in has expired.
+                                -- Keep the static record when a live refresh fails, for example after sign-in has expired.
+                                ( model, Cmd.none )
+
+                            ( True, Loading ) ->
+                                -- The static record decides what is shown.
                                 ( model, Cmd.none )
 
                             _ ->

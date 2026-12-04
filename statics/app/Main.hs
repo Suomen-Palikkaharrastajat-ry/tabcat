@@ -2,10 +2,10 @@ module Main (main) where
 
 import qualified Catalog
 import qualified PocketBase
-import qualified Shell
 
 import Control.Exception (SomeException, try)
 import Control.Monad (forM_, unless)
+import Data.Aeson (encode)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.List (partition)
@@ -15,15 +15,16 @@ import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.Exit (ExitCode (..), exitWith)
 import System.FilePath ((</>))
 
--- | The Vite-built SPA entry page that every list page is copied from.
+-- | The Vite-built SPA entry page that every list shell is copied from.
 templatePath :: FilePath
 templatePath = "dist/index.html"
 
--- | Directory of generated list pages, served as @/lists/{id}/@.
+-- | One directory per list: @index.html@ (the SPA shell) and @list.json@ (the
+-- public record that signed-out visitors read). Served as @/lists/{id}/@.
 outputDir :: FilePath
 outputDir = "dist/lists"
 
--- | Write one list shell per published catalog.
+-- | Write the shell and the static record for every published catalog.
 main :: IO ()
 main = do
     setLocaleEncoding utf8
@@ -48,7 +49,6 @@ run = do
     forM_ valid $ \(cid, record) -> do
         let dir = outputDir </> T.unpack cid
         createDirectoryIfMissing True dir
-        case Shell.renderShell template record of
-            Left err -> fail (T.unpack cid ++ ": " ++ err)
-            Right html -> BL.writeFile (dir </> "index.html") html
-    putStrLn ("Wrote " ++ show (length valid) ++ " list pages to " ++ outputDir ++ "/")
+        BS.writeFile (dir </> "index.html") template
+        BL.writeFile (dir </> "list.json") (encode record)
+    putStrLn ("Wrote " ++ show (length valid) ++ " lists to " ++ outputDir ++ "/")

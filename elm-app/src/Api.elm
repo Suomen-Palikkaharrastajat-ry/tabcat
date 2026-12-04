@@ -1,4 +1,4 @@
-module Api exposing (ListPage, LookupProvider(..), SetLookupResult, SetSuggestion, decodeList, decodeSetItem, decodeSetLookupResult, decodeSetSuggestion, deleteList, fetchList, fetchLists, listBody, lookupSet, lookupUrl, photoUrl, saveList, searchSetSuggestions, searchUrl, serviceHref)
+module Api exposing (ListPage, LookupProvider(..), SetLookupResult, SetSuggestion, decodeList, decodeSetItem, decodeSetLookupResult, decodeSetSuggestion, deleteList, fetchList, fetchListStatic, fetchLists, listBody, lookupSet, lookupUrl, photoUrl, saveList, searchSetSuggestions, searchUrl, serviceHref)
 
 {-| PocketBase list API, JSON codecs, and service-specific set search links.
 -}
@@ -312,6 +312,17 @@ fetchLists baseUrl token ownerId page toMsg =
                 )
         , timeout = Nothing
         , tracker = Nothing
+        }
+
+
+{-| The public record that a generated list page ships as its `list.json`.
+Signed-out visitors read this file instead of calling PocketBase.
+-}
+fetchListStatic : String -> (Result Http.Error ListRecord -> msg) -> Cmd msg
+fetchListStatic id toMsg =
+    Http.get
+        { url = "/lists/" ++ Url.percentEncode id ++ "/list.json"
+        , expect = Http.expectJson toMsg decodeList
         }
 
 

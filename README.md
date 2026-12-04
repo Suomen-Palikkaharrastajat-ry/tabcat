@@ -29,10 +29,10 @@ devenv shell -- make elm-build
 devenv shell -- make statics-build
 ```
 
-The Haskell `statics` executable writes one SPA shell per published list to
-`dist/lists/[id]/index.html` (`make statics`, after `make elm-build`). Each shell
-is the built app with the list record embedded, so the slideshow needs no extra
-request for signed-out visitors. It reads published lists from PocketBase at
+The Haskell `statics` executable writes, per published list, the SPA shell
+`dist/lists/[id]/index.html` and the public record `dist/lists/[id]/list.json`
+(`make statics`, after `make elm-build`). Signed-out visitors read only the JSON
+file, as in the event-calendar project. It reads published lists from PocketBase at
 build time and is rebuilt on each push to `main` and four times a day, so
 unpublished lists disappear from `dist/` by the next build. Run the generator's
 tests with `make statics-test`.
