@@ -69,7 +69,7 @@ statics-build: ## Build the Haskell static generator
 	cp $$(cabal list-bin statics) statics/statics
 
 .PHONY: statics
-statics: statics-build ## Generate static list pages into dist/lists/
+statics: statics-build ## Generate per-list slideshow shells into dist/lists/
 	./statics/statics
 
 .PHONY: statics-test

@@ -11,6 +11,12 @@ const pbBaseUrl = import.meta.env.VITE_POCKETBASE_URL || settings.pocketbase_url
 const initAuth = getInitAuth()
 const localPasswordAuth = import.meta.env.DEV && ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(new URL(pbBaseUrl).hostname)
 
+// Generated list pages embed their record as JSON; the SPA shell has no such element.
+function readStaticList() {
+  const element = document.getElementById('static-list')
+  return element ? JSON.parse(element.textContent) : null
+}
+
 const app = Elm.Main.init({
   node: document.getElementById('app'),
   flags: {
@@ -20,6 +26,7 @@ const app = Elm.Main.init({
     localPasswordAuth,
     siteConfig,
     requestedLang: pickLang(siteConfig),
+    staticList: readStaticList(),
   },
 })
 

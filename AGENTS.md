@@ -4,8 +4,10 @@
 
 Table catalogs is an Elm 0.19 SPA backed by PocketBase. Signed-in users manage
 their own catalogs; published catalogs are public at `/#/[id]`. The Haskell
-`statics` executable generates a static HTML page for each published catalog at
-`/lists/[id].html`, following the event-calendar sibling project's pattern.
+`statics` executable writes an SPA shell for each published catalog at
+`/lists/[id]/`, with the list snapshot embedded, following the planet sibling
+project's per-group `dist-assemble` pattern. That shell is a slideshow: anonymous
+visitors see the snapshot, and signed-in visitors also get live data.
 
 ## Project layout and commands
 
@@ -13,10 +15,12 @@ their own catalogs; published catalogs are public at `/#/[id]`. The Haskell
 - `fixtures/pb_migrations/`: PocketBase schema and access rules.
 - `fixtures/pb_hooks/`: server-only PocketBase custom routes and mocked tests.
 - `docs/set-lookup.md`: install and server-side configuration for metadata lookup.
-- `statics/`: Haskell static generator. `src/` holds the catalog model, the
-  page renderer, and the PocketBase client; `app/Main.hs` writes
-  `dist/lists/[id].html`; `tests/` holds `statics-test`. `src/SiteConfig.hs` is
-  generated from `config.toml` (`make site-config`) and committed.
+- `statics/`: Haskell shell generator. `src/Shell.hs` embeds a record in the
+  built `dist/index.html`; `src/Catalog.hs` checks publish status and ids;
+  `src/PocketBase.hs` is the client; `app/Main.hs` writes
+  `dist/lists/[id]/index.html`; `tests/` holds `statics-test`.
+  `src/SiteConfig.hs` is generated from `config.toml` (`make site-config`) and
+  committed.
 - `assets/robots.txt`: blocks all crawlers; preserve this behavior.
 - `vendor/master-builder/`: shared project tooling and authentication helpers.
 
@@ -77,6 +81,11 @@ publish their ports; keep those bind addresses when changing their commands.
   local `users` auth collection with password auth enabled. Production uses the
   shared `oidc` OAuth provider configured on the hosted PocketBase.
 
+- Generated list shells embed the raw PocketBase record of each published list
+  in their HTML. The generator rejects any other status, so drafts never reach
+  `dist/`. Embedded JSON escapes `<`, `>`, and `&`; keep that escaping whenever
+  the shell writer changes.
+
 ## Manual checks before release
 
 - Signed-out home shows only login; protected edit routes require auth.
@@ -93,12 +102,18 @@ publish their ports; keep those bind addresses when changing their commands.
   container borders, actions, QR section, or footer; check mobile width.
 - Each set displays only its selected provider links.
 - Printing a published list outputs only its centered QR code on A4, linking to
-  `https://esite.palikkaharrastajat.fi/#/[id]`.
+  `https://esite.palikkaharrastajat.fi/#/[id]`. The slideshow hides its controls
+  and slides when printed, so the same rule holds for `/lists/[id]/`.
+- `/lists/[id]/` opens on the cover slide. Swipe, the arrow keys, or the
+  controls move between slides; autoplay is off until started, and every manual
+  move pauses it. Signed-out visitors see no PocketBase requests.
 - `dist/robots.txt` contains `Disallow: /`.
-- `make dist` writes `dist/lists/[id].html` for each published list only.
-  Each page has the `noindex, nofollow, noarchive` robots meta, renders the
-  saved snapshots and public file URLs without provider requests, and shows no
-  draft lists. Its Markdown is HTML-safe (no raw HTML).
+- `make dist` writes `dist/lists/[id]/index.html` for each published list only.
+  Each page is the built SPA with the `noindex, nofollow, noarchive` robots meta
+  and the record in `<script id="static-list">`. It renders the snapshot and
+  public file URLs without provider requests, and shows no draft lists. Its
+  Markdown is HTML-safe (no raw HTML). Run `make statics-test` after changes to
+  the generator.
 
 ## Agent Sandbox
 

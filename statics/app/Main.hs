@@ -1,25 +1,29 @@
 module Main (main) where
 
 import qualified Catalog
-import qualified CatalogHtml
 import qualified PocketBase
+import qualified Shell
 
 import Control.Exception (SomeException, try)
-import Control.Monad (forM_)
+import Control.Monad (forM_, unless)
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.List (partition)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy.Encoding as TLE
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
-import System.Directory (createDirectoryIfMissing)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.Exit (ExitCode (..), exitWith)
 import System.FilePath ((</>))
 
--- | Directory of generated list pages, served as @/lists/{id}.html@.
+-- | The Vite-built SPA entry page that every list page is copied from.
+templatePath :: FilePath
+templatePath = "dist/index.html"
+
+-- | Directory of generated list pages, served as @/lists/{id}/@.
 outputDir :: FilePath
 outputDir = "dist/lists"
 
--- | Fetch published catalogs and write one static page per list.
+-- | Write one list shell per published catalog.
 main :: IO ()
 main = do
     setLocaleEncoding utf8
@@ -32,14 +36,19 @@ main = do
 
 run :: IO ()
 run = do
+    hasTemplate <- doesFileExist templatePath
+    unless hasTemplate $ fail (templatePath ++ " is missing; run make elm-build first")
+    template <- BS.readFile templatePath
     base <- PocketBase.pocketBaseUrl
     putStrLn ("Fetching published catalogs from " ++ base ++ " ...")
-    catalogs <- PocketBase.fetchPublishedCatalogs base
-    let (valid, invalid) = partition (Catalog.isSafeCatalogId . Catalog.catalogId) catalogs
-    forM_ invalid $ \c ->
-        putStrLn ("Skipping catalog with an unexpected id: " ++ T.unpack (Catalog.catalogId c))
-    createDirectoryIfMissing True outputDir
-    forM_ valid $ \c -> do
-        let path = outputDir </> T.unpack (Catalog.catalogId c) ++ ".html"
-        BL.writeFile path (TLE.encodeUtf8 (CatalogHtml.renderCatalogPage (T.pack base) c))
+    records <- PocketBase.fetchPublishedRecords base
+    let (valid, invalid) = partition (Catalog.isSafeCatalogId . fst) records
+    forM_ invalid $ \(cid, _) ->
+        putStrLn ("Skipping catalog with an unexpected id: " ++ T.unpack cid)
+    forM_ valid $ \(cid, record) -> do
+        let dir = outputDir </> T.unpack cid
+        createDirectoryIfMissing True dir
+        case Shell.renderShell template record of
+            Left err -> fail (T.unpack cid ++ ": " ++ err)
+            Right html -> BL.writeFile (dir </> "index.html") html
     putStrLn ("Wrote " ++ show (length valid) ++ " list pages to " ++ outputDir ++ "/")

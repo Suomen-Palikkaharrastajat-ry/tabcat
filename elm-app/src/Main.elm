@@ -38,8 +38,10 @@ import PocketBaseAuth exposing (AuthState(..), AuthUser, getToken, isAuthenticat
 import QRCode
 import Route
 import SiteSettings exposing (SiteSettings)
+import Slideshow
 import Svg.Attributes as SvgA
 import Task
+import Time
 import Types exposing (ItemKind(..), ListForm, ListRecord, ListStatus(..), Service(..), SetItem, statusFromString, statusToString)
 import UiStrings
 import Url exposing (Url)
@@ -53,6 +55,7 @@ type alias Flags =
     , localPasswordAuth : Bool
     , siteConfig : Decode.Value
     , requestedLang : String
+    , staticList : Decode.Value
     }
 
 
@@ -90,6 +93,8 @@ type alias Model =
     , site : SiteSettings
     , lang : Lang.Lang
     , menuOpen : Bool
+    , staticShell : Bool
+    , slideshow : Slideshow.State
     }
 
 
@@ -274,6 +279,12 @@ type Msg
     | DeleteCompleted (Result Http.Error ())
     | PrintClicked
     | DismissNotice
+    | SlideStep Int
+    | SlideGoTo Int
+    | SlidePlayToggled
+    | SlideTick
+    | SlideTouchStarted Float Float
+    | SlideTouchEnded Float Float
 
 
 port initiateOAuth : String -> Cmd msg
@@ -373,18 +384,53 @@ init flags url key =
         auth =
             PocketBaseAuth.restoreAuthFromFlags flags.authToken flags.authModel
 
+        -- A generated list page carries its own snapshot and always shows that list.
+        staticRecord =
+            Decode.decodeValue Api.decodeList flags.staticList |> Result.toMaybe
+
+        staticShell =
+            staticRecord /= Nothing
+
         requestedRoute =
             Route.parseUrl url
 
-        route =
+        route0 =
             if requiresAuth requestedRoute && getToken auth == Nothing then
                 Route.Home
 
             else
                 requestedRoute
 
+        route =
+            case ( route0, staticRecord ) of
+                ( Route.Home, Just record ) ->
+                    Route.PublicList record.id
+
+                _ ->
+                    route0
+
         loaded =
             loadRoute flags.pbBaseUrl auth route
+
+        -- Anonymous visitors see the embedded snapshot without any API request.
+        -- Signed-in visitors see it at once, then the live record replaces it.
+        ( currentList, listCmd ) =
+            case ( route, staticRecord ) of
+                ( Route.PublicList id, Just record ) ->
+                    if id == record.id then
+                        ( Loaded record
+                        , if getToken auth == Nothing then
+                            Cmd.none
+
+                          else
+                            loaded.cmd
+                        )
+
+                    else
+                        ( loaded.currentList, loaded.cmd )
+
+                _ ->
+                    ( loaded.currentList, loaded.cmd )
     in
     ( { key = key
       , url = url
@@ -394,7 +440,7 @@ init flags url key =
       , route = route
       , ownedLists = loaded.ownedLists
       , accumulatedLists = []
-      , currentList = loaded.currentList
+      , currentList = currentList
       , form = loaded.form
       , setSearchQueries = Dict.empty
       , setSearchStates = Dict.empty
@@ -419,11 +465,13 @@ init flags url key =
       , site = settings.site
       , lang = settings.lang
       , menuOpen = False
+      , staticShell = staticShell
+      , slideshow = Slideshow.init
       }
     , Cmd.batch
         [ setDocumentLang (Lang.toString settings.lang)
-        , loaded.cmd
-        , if route /= requestedRoute then
+        , listCmd
+        , if route /= requestedRoute && not staticShell then
             Nav.replaceUrl key (Route.toHref route)
 
           else
@@ -482,6 +530,11 @@ subscriptions model =
           else
             Sub.none
         , Layout.subscriptions { isOpen = model.menuOpen, onClose = CloseMenu }
+        , if model.staticShell && model.slideshow.playing then
+            Time.every Slideshow.autoplayIntervalMs (\_ -> SlideTick)
+
+          else
+            Sub.none
         , case model.route of
             Route.EditList _ ->
                 Browser.Events.onKeyDown
@@ -514,7 +567,21 @@ subscriptions model =
                     )
 
             Route.PublicList _ ->
-                if isOwnedPublicList model && not model.menuOpen then
+                if model.staticShell then
+                    Browser.Events.onKeyDown
+                        (Decode.map
+                            (\key ->
+                                case Slideshow.keyStep key of
+                                    Just delta ->
+                                        SlideStep delta
+
+                                    Nothing ->
+                                        NoOp
+                            )
+                            (Decode.field "key" Decode.string)
+                        )
+
+                else if isOwnedPublicList model && not model.menuOpen then
                     Browser.Events.onKeyDown
                         (Decode.map6
                             (\key ctrlKey altKey metaKey shiftKey targetInfo ->
@@ -685,6 +752,34 @@ update msg model =
                 _ ->
                     ( model, Cmd.none )
 
+        SlideStep delta ->
+            ( { model | slideshow = Slideshow.step (slideCount model) delta model.slideshow }, scrollToTop )
+
+        SlideGoTo index ->
+            ( { model | slideshow = Slideshow.goTo (slideCount model) index model.slideshow }, scrollToTop )
+
+        SlidePlayToggled ->
+            ( { model | slideshow = Slideshow.togglePlay model.slideshow }, Cmd.none )
+
+        SlideTick ->
+            ( { model | slideshow = Slideshow.tick (slideCount model) model.slideshow }, scrollToTop )
+
+        SlideTouchStarted x y ->
+            ( { model | slideshow = Slideshow.touchBegan x y model.slideshow }, Cmd.none )
+
+        SlideTouchEnded x y ->
+            let
+                next =
+                    Slideshow.touchFinished (slideCount model) x y model.slideshow
+            in
+            ( { model | slideshow = next }
+            , if next.index /= model.slideshow.index then
+                scrollToTop
+
+              else
+                Cmd.none
+            )
+
         ListLoaded requestedId result ->
             if Route.matchesListId requestedId model.route then
                 case result of
@@ -723,7 +818,13 @@ update msg model =
                             )
 
                     Err error ->
-                        ( { model | currentList = LoadFailed (httpError error) }, Cmd.none )
+                        case ( model.staticShell, model.currentList ) of
+                            ( True, Loaded _ ) ->
+                                -- Keep the snapshot when a live refresh fails, for example after sign-in has expired.
+                                ( model, Cmd.none )
+
+                            _ ->
+                                ( { model | currentList = LoadFailed (httpError error) }, Cmd.none )
 
             else
                 ( model, Cmd.none )
@@ -2048,6 +2149,9 @@ viewPublicList model =
             if record.status == Draft && not owned then
                 section [ class "rounded-lg bg-white p-6" ] [ h1 [ class "type-h1" ] [ text "Listaa ei löytynyt" ] ]
 
+            else if model.staticShell then
+                viewSlideshow model owned record
+
             else
                 viewListDetail model owned record
 
@@ -2088,15 +2192,10 @@ viewListDetail model owned record =
             isAuthenticated model.auth
 
         catalogsByCode =
-            record.items
-                |> List.filterMap .catalog
-                |> List.map (\catalog -> ( catalog.code, catalog ))
-                |> Dict.fromList
+            catalogsByCodeOf record
 
         galleryUrls =
-            Types.galleryPhotoSlots
-                |> List.filterMap (\slot -> savedPhotoUrlForModel model record slot |> Maybe.map (\url -> ( slot, url )))
-                |> Dict.fromList
+            galleryUrlsOf model record
 
         containerClass =
             if authenticated then
@@ -2170,6 +2269,166 @@ viewListDetail model owned record =
             ]
         , div [ class itemsClass ] (List.indexedMap (viewSet catalogsByCode galleryUrls) record.items)
         ]
+
+
+catalogsByCodeOf : ListRecord -> Dict String Types.SetCatalog
+catalogsByCodeOf record =
+    record.items
+        |> List.filterMap .catalog
+        |> List.map (\catalog -> ( catalog.code, catalog ))
+        |> Dict.fromList
+
+
+galleryUrlsOf : Model -> ListRecord -> Dict String String
+galleryUrlsOf model record =
+    Types.galleryPhotoSlots
+        |> List.filterMap (\slot -> savedPhotoUrlForModel model record slot |> Maybe.map (\url -> ( slot, url )))
+        |> Dict.fromList
+
+
+slideCount : Model -> Int
+slideCount model =
+    case model.currentList of
+        Loaded record ->
+            1 + List.length record.items
+
+        _ ->
+            0
+
+
+scrollToTop : Cmd Msg
+scrollToTop =
+    Task.attempt (\_ -> NoOp) (Dom.setViewport 0 0)
+
+
+{-| One slide per item after a cover slide, with the same item rendering as the list page.
+-}
+viewSlideshow : Model -> Bool -> ListRecord -> Html Msg
+viewSlideshow model owned record =
+    let
+        authenticated =
+            isAuthenticated model.auth
+
+        catalogsByCode =
+            catalogsByCodeOf record
+
+        galleryUrls =
+            galleryUrlsOf model record
+
+        slides =
+            viewCoverSlide model record
+                :: List.indexedMap (viewSet catalogsByCode galleryUrls) record.items
+
+        count =
+            List.length slides
+
+        current =
+            Slideshow.clampIndex count model.slideshow.index
+    in
+    section [ class "print-list slideshow mx-auto max-w-3xl bg-white" ]
+        [ viewPrintQr record.id
+        , div [ class "no-print flex flex-col gap-4" ]
+            [ div [ class "flex flex-wrap items-center justify-between gap-3" ]
+                [ if authenticated then
+                    a [ href "/#/", class "text-brand underline" ] [ text "← Omat listat" ]
+
+                  else
+                    text ""
+                , if owned then
+                    a [ href ("/" ++ Route.toHref (Route.EditList (Just record.id))), class "text-brand underline" ] [ text "Muokkaa" ]
+
+                  else
+                    text ""
+                ]
+            , div
+                [ class "min-h-[60vh] px-1 py-2 sm:px-4"
+                , on "touchstart" (Decode.map2 SlideTouchStarted (touchCoordinate "clientX") (touchCoordinate "clientY"))
+                , on "touchend" (Decode.map2 SlideTouchEnded (touchCoordinate "clientX") (touchCoordinate "clientY"))
+                , attribute "aria-live" "polite"
+                ]
+                [ List.drop current slides |> List.head |> Maybe.withDefault (text "") ]
+            , viewSlideControls count current model.slideshow.playing
+            ]
+        ]
+
+
+touchCoordinate : String -> Decode.Decoder Float
+touchCoordinate field =
+    Decode.at [ "changedTouches", "0", field ] Decode.float
+
+
+viewCoverSlide : Model -> ListRecord -> Html Msg
+viewCoverSlide model record =
+    section [ class "print-break" ]
+        [ viewListPhoto model record
+        , h1 [ class "type-h1 break-words" ] [ text record.title ]
+        , if String.trim record.description == "" then
+            text ""
+
+          else
+            p [ class "mt-3 type-body text-text-muted" ] [ text (String.trim record.description) ]
+        , viewMarkdown record.markdown
+        , p [ class "mt-6 type-caption text-text-muted" ]
+            [ text "Selaa dioja pyyhkäisemällä, nuolinäppäimillä tai painikkeilla." ]
+        ]
+
+
+viewSlideControls : Int -> Int -> Bool -> Html Msg
+viewSlideControls count current playing =
+    div [ class "no-print flex flex-col gap-3 border-t border-border-default pt-3" ]
+        [ div [ class "flex items-center justify-between gap-2" ]
+            [ iconButton "Edellinen dia" FeatherIcons.chevronLeft (SlideStep -1) (current == 0)
+            , span [ class "type-mono text-text-muted" ]
+                [ text (String.fromInt (current + 1) ++ " / " ++ String.fromInt count) ]
+            , iconButton
+                (if playing then
+                    "Pysäytä diaesitys"
+
+                 else
+                    "Käynnistä diaesitys"
+                )
+                (if playing then
+                    FeatherIcons.pause
+
+                 else
+                    FeatherIcons.play
+                )
+                SlidePlayToggled
+                (count <= 1)
+            , iconButton "Seuraava dia" FeatherIcons.chevronRight (SlideStep 1) (current >= count - 1)
+            ]
+        , if count > 30 then
+            text ""
+
+          else
+            div [ class "flex flex-wrap justify-center gap-2" ]
+                (List.map (viewSlideDot current) (List.range 0 (count - 1)))
+        ]
+
+
+viewSlideDot : Int -> Int -> Html Msg
+viewSlideDot current index =
+    button
+        [ onClick (SlideGoTo index)
+        , attribute "aria-label" ("Dia " ++ String.fromInt (index + 1))
+        , attribute "aria-current"
+            (if index == current then
+                "true"
+
+             else
+                "false"
+            )
+        , class
+            ("h-2.5 w-2.5 rounded-full "
+                ++ (if index == current then
+                        "bg-brand"
+
+                    else
+                        "bg-border-default"
+                   )
+            )
+        ]
+        []
 
 
 nonEmptyPhoto : String -> Maybe String

@@ -16,12 +16,6 @@ module SiteConfig (
     monthNames,
     weekdayAbbrs,
     appPocketbaseUrl,
-    staticsOpenInApp,
-    staticsKindSet,
-    staticsKindAltbuild,
-    staticsKindMoc,
-    staticsReadMore,
-    staticsCodesLabel,
 ) where
 
 -- | The languages the site declares in @[i18n] languages@, hidden ones included.
@@ -70,33 +64,3 @@ weekdayAbbrs En = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 appPocketbaseUrl :: Lang -> String
 appPocketbaseUrl Fi = "https://data.palikkaharrastajat.fi"
 appPocketbaseUrl En = "https://data.palikkaharrastajat.fi"
-
--- | @[app.statics] open_in_app@.
-staticsOpenInApp :: Lang -> String
-staticsOpenInApp Fi = "Avaa sovelluksessa"
-staticsOpenInApp En = "Open in the app"
-
--- | @[app.statics] kind_set@.
-staticsKindSet :: Lang -> String
-staticsKindSet Fi = "Setti"
-staticsKindSet En = "Set"
-
--- | @[app.statics] kind_altbuild@.
-staticsKindAltbuild :: Lang -> String
-staticsKindAltbuild Fi = "Vaihtoehtoinen rakennelma"
-staticsKindAltbuild En = "Alternate build"
-
--- | @[app.statics] kind_moc@.
-staticsKindMoc :: Lang -> String
-staticsKindMoc Fi = "MOC"
-staticsKindMoc En = "MOC"
-
--- | @[app.statics] read_more@.
-staticsReadMore :: Lang -> String
-staticsReadMore Fi = "Lue lis\228\&\228\&\8230\&"
-staticsReadMore En = "Read more\8230\&"
-
--- | @[app.statics] codes_label@.
-staticsCodesLabel :: Lang -> String
-staticsCodesLabel Fi = "Koodit"
-staticsCodesLabel En = "Codes"

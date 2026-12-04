@@ -5,14 +5,15 @@ The @POCKETBASE_URL@ environment variable overrides the configured URL, for
 example to point at a local devenv PocketBase.
 -}
 module PocketBase (
-    fetchPublishedCatalogs,
+    fetchPublishedRecords,
     pocketBaseUrl,
 ) where
 
-import Catalog (Catalog, parseCatalog)
+import Catalog (publishedId)
 import qualified Data.ByteString.Char8 as BC
 import Data.Aeson (Value, eitherDecode, withObject)
 import Data.Aeson.Types (Parser, parseEither, (.:))
+import Data.Text (Text)
 import Network.HTTP.Simple (getResponseBody, getResponseStatusCode, httpLBS, parseRequest, setRequestQueryString)
 import System.Environment (lookupEnv)
 import qualified SiteConfig as SC
@@ -24,17 +25,18 @@ pocketBaseUrl = do
         Just url | not (null url) -> url
         _ -> SC.appPocketbaseUrl SC.defaultLang
 
--- | Fetch every published catalog, following PocketBase pagination.
-fetchPublishedCatalogs :: String -> IO [Catalog]
-fetchPublishedCatalogs base = go 1 []
+-- | Fetch every published catalog record, following PocketBase pagination.
+-- Each result is the record id and the raw record JSON.
+fetchPublishedRecords :: String -> IO [(Text, Value)]
+fetchPublishedRecords base = go 1 []
   where
-    go :: Int -> [Catalog] -> IO [Catalog]
+    go :: Int -> [(Text, Value)] -> IO [(Text, Value)]
     go page acc = do
-        (totalPages, catalogs) <- fetchPage base page
-        let acc' = acc ++ catalogs
+        (totalPages, records) <- fetchPage base page
+        let acc' = acc ++ records
         if page >= totalPages then pure acc' else go (page + 1) acc'
 
-fetchPage :: String -> Int -> IO (Int, [Catalog])
+fetchPage :: String -> Int -> IO (Int, [(Text, Value)])
 fetchPage base page = do
     request <- parseRequest (base <> "/api/collections/table_catalogs/records")
     let query =
@@ -52,9 +54,9 @@ fetchPage base page = do
             Left err -> fail ("Unexpected PocketBase response: " <> err)
             Right result -> pure result
 
-pageParser :: Value -> Parser (Int, [Catalog])
+pageParser :: Value -> Parser (Int, [(Text, Value)])
 pageParser = withObject "PocketBase list" $ \o -> do
     totalPages <- o .: "totalPages"
     records <- o .: "items"
-    catalogs <- mapM (either fail pure . parseCatalog) records
-    pure (totalPages, catalogs)
+    published <- mapM (\record -> (\cid -> (cid, record)) <$> either fail pure (publishedId record)) records
+    pure (totalPages, published)

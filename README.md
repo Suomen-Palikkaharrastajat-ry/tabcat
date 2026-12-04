@@ -7,7 +7,9 @@ selected LEGO.com/Brickset/BrickLink/Rebrickable links, optional Markdown descri
 safe HTTP(S) reference URL. Lists and item descriptions include a small
 Markdown toolbar and preview. A published list is available at `/#/[id]` and
 includes an A4 print view with a QR code to
-`https://esite.palikkaharrastajat.fi/#/[id]`.
+`https://esite.palikkaharrastajat.fi/#/[id]`. Each published list also has a
+slideshow at `/lists/[id]/`, which works without PocketBase requests for
+signed-out visitors and fetches live data for signed-in ones.
 
 Signed-in editors can search Rebrickable for a set, then automatically enrich
 the selected item with Brickset metadata and a PocketBase-hosted thumbnail.
@@ -27,13 +29,13 @@ devenv shell -- make elm-build
 devenv shell -- make statics-build
 ```
 
-The Haskell `statics` executable writes one static HTML page per published list
-to `dist/lists/[id].html` (`make statics`). It reads published lists from
-PocketBase at build time and is rebuilt on each push to `main` and four times a
-day, so unpublished lists disappear from `dist/` by the next build. Labels for
-these pages come from `[app.statics]` in `config.toml`; `make site-config`
-regenerates `statics/src/SiteConfig.hs` from it. Run the generator's tests with
-`make statics-test`.
+The Haskell `statics` executable writes one SPA shell per published list to
+`dist/lists/[id]/index.html` (`make statics`, after `make elm-build`). Each shell
+is the built app with the list record embedded, so the slideshow needs no extra
+request for signed-out visitors. It reads published lists from PocketBase at
+build time and is rebuilt on each push to `main` and four times a day, so
+unpublished lists disappear from `dist/` by the next build. Run the generator's
+tests with `make statics-test`.
 
 `VITE_POCKETBASE_URL` overrides the default `https://data.palikkaharrastajat.fi`
 API URL. Local PocketBase is exposed on `http://127.0.0.1:8090` by devenv; apply
