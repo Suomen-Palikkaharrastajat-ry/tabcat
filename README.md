@@ -27,10 +27,13 @@ devenv shell -- make elm-build
 devenv shell -- make statics-build
 ```
 
-The Haskell statics executable is intentionally a no-op: app data is read from
-PocketBase at runtime, and there are no feed or generated content files. Keep
-`statics-build` in the project so the app retains the standard sibling build
-scaffolding.
+The Haskell `statics` executable writes one static HTML page per published list
+to `dist/lists/[id].html` (`make statics`). It reads published lists from
+PocketBase at build time and is rebuilt on each push to `main` and four times a
+day, so unpublished lists disappear from `dist/` by the next build. Labels for
+these pages come from `[app.statics]` in `config.toml`; `make site-config`
+regenerates `statics/src/SiteConfig.hs` from it. Run the generator's tests with
+`make statics-test`.
 
 `VITE_POCKETBASE_URL` overrides the default `https://data.palikkaharrastajat.fi`
 API URL. Local PocketBase is exposed on `http://127.0.0.1:8090` by devenv; apply

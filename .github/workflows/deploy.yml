@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    # Rebuild four times a day so unpublished lists leave dist/lists/ without a push.
+    - cron: '0 0,6,12,18 * * *'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +43,9 @@ jobs:
             elm-app/elm-stuff
           key: elm-${{ runner.os }}-${{ hashFiles('elm-app/elm.json') }}
           restore-keys: elm-${{ runner.os }}-
+
+      - name: Update Cabal package index
+        run: devenv shell -- cabal update
 
       - name: Check
         run: devenv shell -- make check

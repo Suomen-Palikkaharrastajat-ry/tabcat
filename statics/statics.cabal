@@ -1,14 +1,57 @@
 cabal-version: 2.2
 name:          statics
 version:       0.1.0.0
-synopsis:      No-op static generator for the LEGO set list SPA
-description:   This SPA is backed by PocketBase and has no generated static data.
+synopsis:      Static list-page generator for the table catalog SPA
+description:
+  Fetches published table catalogs from PocketBase and writes one static
+  HTML page per list to dist/lists/. Signed-out visitors and printed QR codes
+  can use these pages without the SPA; the SPA still serves the same data.
 license:       BSD-2-Clause
 build-type:    Simple
 
+common shared
+  default-language:   Haskell2010
+  default-extensions: OverloadedStrings
+  ghc-options:        -Wall
+
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:
+    SiteConfig
+    Catalog
+    CatalogHtml
+    PocketBase
+  build-depends:
+    aeson,
+    base          >=4.7 && <5,
+    blaze-html,
+    blaze-markup,
+    bytestring,
+    cmark,
+    http-conduit,
+    text
+
 executable statics
+  import:           shared
   main-is:          Main.hs
   hs-source-dirs:   app
-  build-depends:    base >=4.7 && <5
-  default-language: Haskell2010
-  ghc-options:      -Wall
+  build-depends:
+    base >=4.7 && <5,
+    directory,
+    filepath,
+    statics,
+    text,
+    bytestring
+
+test-suite statics-test
+  import:           shared
+  type:             exitcode-stdio-1.0
+  main-is:          Main.hs
+  hs-source-dirs:   tests
+  build-depends:
+    aeson,
+    base >=4.7 && <5,
+    bytestring,
+    statics,
+    text

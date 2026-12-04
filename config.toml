@@ -30,3 +30,20 @@ variant = "app"
 
 [app]
 pocketbase_url = "https://data.palikkaharrastajat.fi"
+
+# Text of the generated static list pages (statics/, written to dist/lists/).
+[app.statics]
+open_in_app   = "Avaa sovelluksessa"
+kind_set      = "Setti"
+kind_altbuild = "Vaihtoehtoinen rakennelma"
+kind_moc      = "MOC"
+read_more     = "Lue lisää…"
+codes_label   = "Koodit"
+
+[app.en.statics]
+open_in_app   = "Open in the app"
+kind_set      = "Set"
+kind_altbuild = "Alternate build"
+kind_moc      = "MOC"
+read_more     = "Read more…"
+codes_label   = "Codes"
