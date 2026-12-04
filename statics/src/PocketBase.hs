@@ -6,6 +6,7 @@ example to point at a local devenv PocketBase.
 -}
 module PocketBase (
     fetchPublishedRecords,
+    parsePage,
     pocketBaseUrl,
 ) where
 
@@ -50,9 +51,13 @@ fetchPage base page = do
     let status = getResponseStatusCode response
     if status /= 200
         then fail ("PocketBase returned HTTP " <> show status <> " for table_catalogs")
-        else case eitherDecode (getResponseBody response) >>= parseEither pageParser of
+        else case eitherDecode (getResponseBody response) >>= parsePage of
             Left err -> fail ("Unexpected PocketBase response: " <> err)
             Right result -> pure result
+
+-- | Decode one PocketBase list response. Any non-published record fails the whole page.
+parsePage :: Value -> Either String (Int, [(Text, Value)])
+parsePage = parseEither pageParser
 
 pageParser :: Value -> Parser (Int, [(Text, Value)])
 pageParser = withObject "PocketBase list" $ \o -> do

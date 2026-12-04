@@ -406,12 +406,13 @@ init flags url key =
             else
                 requestedRoute
 
+        -- A generated page always shows its own list; any URL fragment is ignored.
         route =
-            case ( route0, shellId ) of
-                ( Route.Home, Just id ) ->
+            case shellId of
+                Just id ->
                     Route.PublicList id
 
-                _ ->
+                Nothing ->
                     route0
 
         loaded =
@@ -577,16 +578,23 @@ subscriptions model =
             Route.PublicList _ ->
                 if model.staticShell then
                     Browser.Events.onKeyDown
-                        (Decode.map
-                            (\key ->
+                        (Decode.map4
+                            (\key altKey ctrlKey metaKey ->
                                 case Slideshow.keyStep key of
                                     Just delta ->
-                                        SlideStep delta
+                                        if model.menuOpen || altKey || ctrlKey || metaKey then
+                                            NoOp
+
+                                        else
+                                            SlideStep delta
 
                                     Nothing ->
                                         NoOp
                             )
                             (Decode.field "key" Decode.string)
+                            (Decode.field "altKey" Decode.bool)
+                            (Decode.field "ctrlKey" Decode.bool)
+                            (Decode.field "metaKey" Decode.bool)
                         )
 
                 else if isOwnedPublicList model && not model.menuOpen then
@@ -632,39 +640,48 @@ update msg model =
         UrlRequested request ->
             case request of
                 Browser.Internal url ->
-                    ( model, Nav.pushUrl model.key (Url.toString url) )
+                    if model.staticShell then
+                        -- Leaving a generated page must reset the app state, so use a full load.
+                        ( model, Nav.load (Url.toString url) )
+
+                    else
+                        ( model, Nav.pushUrl model.key (Url.toString url) )
 
                 Browser.External url ->
                     ( model, Nav.load url )
 
         UrlChanged url ->
-            let
-                route =
-                    Route.parseUrl url
-
-                loaded =
-                    loadRoute model.pbBaseUrl model.auth route
-
-                isProtected =
-                    requiresAuth route && getToken model.auth == Nothing
-            in
-            if isProtected then
-                ( { model | url = url, route = Route.Home, ownedLists = NotLoaded, accumulatedLists = [], currentList = NotLoaded, setSearchQueries = Dict.empty, setSearchStates = Dict.empty, activeSuggestions = Dict.empty, openSetIndex = Nothing, draggingSetIndex = Nothing, dropGap = Nothing, editorTab = ItemsTab, photoUploadState = PhotoReady, photoCrop = Nothing, photoFileToken = Nothing, confirmDelete = False, menuOpen = False }
-                , Nav.pushUrl model.key "#/"
-                )
+            if model.staticShell then
+                ( { model | url = url }, Cmd.none )
 
             else
-                ( { model | url = url, route = route, ownedLists = loaded.ownedLists, accumulatedLists = [], currentList = loaded.currentList, form = loaded.form, setSearchQueries = Dict.empty, setSearchStates = Dict.empty, activeSuggestions = Dict.empty, openSetIndex = Nothing, draggingSetIndex = Nothing, dropGap = Nothing, editorTab = ItemsTab, photoUploadState = PhotoReady, photoCrop = Nothing, photoFileToken = Nothing, confirmDelete = False, menuOpen = False }
-                , Cmd.batch
-                    [ loaded.cmd
-                    , Task.attempt (\_ -> NoOp) (Dom.focus "main-content")
-                    , if model.menuOpen then
-                        Layout.onMenuClosed NoOp
+                let
+                    route =
+                        Route.parseUrl url
 
-                      else
-                        Cmd.none
-                    ]
-                )
+                    loaded =
+                        loadRoute model.pbBaseUrl model.auth route
+
+                    isProtected =
+                        requiresAuth route && getToken model.auth == Nothing
+                in
+                if isProtected then
+                    ( { model | url = url, route = Route.Home, ownedLists = NotLoaded, accumulatedLists = [], currentList = NotLoaded, setSearchQueries = Dict.empty, setSearchStates = Dict.empty, activeSuggestions = Dict.empty, openSetIndex = Nothing, draggingSetIndex = Nothing, dropGap = Nothing, editorTab = ItemsTab, photoUploadState = PhotoReady, photoCrop = Nothing, photoFileToken = Nothing, confirmDelete = False, menuOpen = False }
+                    , Nav.pushUrl model.key "#/"
+                    )
+
+                else
+                    ( { model | url = url, route = route, ownedLists = loaded.ownedLists, accumulatedLists = [], currentList = loaded.currentList, form = loaded.form, setSearchQueries = Dict.empty, setSearchStates = Dict.empty, activeSuggestions = Dict.empty, openSetIndex = Nothing, draggingSetIndex = Nothing, dropGap = Nothing, editorTab = ItemsTab, photoUploadState = PhotoReady, photoCrop = Nothing, photoFileToken = Nothing, confirmDelete = False, menuOpen = False }
+                    , Cmd.batch
+                        [ loaded.cmd
+                        , Task.attempt (\_ -> NoOp) (Dom.focus "main-content")
+                        , if model.menuOpen then
+                            Layout.onMenuClosed NoOp
+
+                          else
+                            Cmd.none
+                        ]
+                    )
 
         EditorEscapePressed ->
             case model.route of
@@ -763,7 +780,11 @@ update msg model =
         StaticListLoaded requestedId result ->
             case ( Route.matchesListId requestedId model.route, model.currentList, result ) of
                 ( True, Loading, Ok record ) ->
-                    ( { model | currentList = Loaded record }, Cmd.none )
+                    if record.id == requestedId && record.status == Published then
+                        ( { model | currentList = Loaded record }, Cmd.none )
+
+                    else
+                        ( { model | currentList = LoadFailed "Listaa ei löytynyt" }, Cmd.none )
 
                 ( True, Loading, Err error ) ->
                     ( { model | currentList = LoadFailed (httpError error) }, Cmd.none )

@@ -8,7 +8,7 @@ safe HTTP(S) reference URL. Lists and item descriptions include a small
 Markdown toolbar and preview. A published list is available at `/#/[id]` and
 includes an A4 print view with a QR code to
 `https://esite.palikkaharrastajat.fi/#/[id]`. Each published list also has a
-slideshow at `/lists/[id]/`, which works without PocketBase requests for
+slideshow at `/lists/[id]/`, which makes no PocketBase API requests for
 signed-out visitors and fetches live data for signed-in ones.
 
 Signed-in editors can search Rebrickable for a set, then automatically enrich

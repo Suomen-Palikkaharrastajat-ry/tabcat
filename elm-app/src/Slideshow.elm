@@ -59,7 +59,7 @@ goTo count target state =
 
 step : Int -> Int -> State -> State
 step count delta state =
-    goTo count (state.index + delta) state
+    goTo count (clampIndex count state.index + delta) state
 
 
 {-| Advance one slide for autoplay, wrapping from the last slide to the first.
@@ -80,7 +80,7 @@ togglePlay state =
 
 touchBegan : Float -> Float -> State -> State
 touchBegan x y state =
-    { state | swipeOrigin = Just ( x, y ), playing = False }
+    { state | swipeOrigin = Just ( x, y ) }
 
 
 {-| Finish a touch. A mostly horizontal drag of at least 'swipeDistance' moves

@@ -11,7 +11,7 @@ import qualified Data.ByteString.Lazy as BL
 import Data.List (partition)
 import qualified Data.Text as T
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
-import System.Directory (createDirectoryIfMissing, doesFileExist)
+import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive)
 import System.Exit (ExitCode (..), exitWith)
 import System.FilePath ((</>))
 
@@ -43,6 +43,9 @@ run = do
     base <- PocketBase.pocketBaseUrl
     putStrLn ("Fetching published catalogs from " ++ base ++ " ...")
     records <- PocketBase.fetchPublishedRecords base
+    -- Drop lists that are no longer published, so stale pages cannot outlive their records.
+    exists <- doesDirectoryExist outputDir
+    if exists then removeDirectoryRecursive outputDir else pure ()
     let (valid, invalid) = partition (Catalog.isSafeCatalogId . fst) records
     forM_ invalid $ \(cid, _) ->
         putStrLn ("Skipping catalog with an unexpected id: " ++ T.unpack cid)

@@ -104,17 +104,19 @@ publish their ports; keep those bind addresses when changing their commands.
 - Printing a published list outputs only its centered QR code on A4, linking to
   `https://esite.palikkaharrastajat.fi/#/[id]`. The slideshow hides its controls
   and slides when printed, so the same rule holds for `/lists/[id]/`.
-- Signed-out visits to `/#/[id]` redirect to `/lists/[id]/` before the app
-  starts, so anonymous readers always use the static list data. Signed-in visits
+- Signed-out visits to `/#/[id]` redirect to `/lists/[id]/` when that page's
+  `list.json` exists, before the app starts (`elm-app/boot.js`). Otherwise the
+  live app loads, so lists published since the last build still open. Signed-in visits
   keep the editor and the live list at `/#/[id]`.
 - `/lists/[id]/` opens on the cover slide. Swipe, the arrow keys, or the
   controls move between slides; autoplay is off until started, and every manual
-  move pauses it. Signed-out visitors see no PocketBase requests.
+  move pauses it. Signed-out visitors make no PocketBase API requests; cover,
+  gallery and thumbnail images still load from PocketBase file URLs.
 - `dist/robots.txt` contains `Disallow: /`.
 - `make dist` writes `dist/lists/[id]/index.html` and `list.json` for each
   published list only. The page is the built SPA with the `noindex, nofollow,
   noarchive` robots meta. Signed-out, it fetches `list.json` and makes no
-  PocketBase request; file URLs in it are public. Drafts are absent. Its Markdown
+  PocketBase API request; image file URLs are public. Drafts are absent. Its Markdown
   is HTML-safe (no raw HTML). Run `make statics-test` after changes to the
   generator.
 

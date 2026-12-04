@@ -7,15 +7,6 @@
 </head>
 <body>
   <div id="app"></div>
-  <script>
-    // Signed-out visitors read published lists from their static pages, so /#/[id] redirects to /lists/[id]/.
-    (function () {
-      var match = location.hash.match(/^#\/([a-z0-9]+)$/)
-      if (location.pathname === '/' && match && !localStorage.getItem('pb_auth_token')) {
-        location.replace('/lists/' + match[1] + '/')
-      }
-    })()
-  </script>
-  <script type="module" src="/main.js"></script>
+  <script type="module" src="/boot.js"></script>
 </body>
 </html>
